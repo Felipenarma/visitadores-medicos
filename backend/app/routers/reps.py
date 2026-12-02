@@ -35,6 +35,32 @@ def get_reps(db: Session = Depends(get_db)):
     return [_rep_out(r, db) for r in reps]
 
 
+@router.get("/{rep_id}/access")
+def get_rep_access(rep_id: int, db: Session = Depends(get_db)):
+    """Consulta liviana que hace la app del visitador para saber si sigue habilitado."""
+    rep = db.query(MedicalRep).filter(MedicalRep.id == rep_id).first()
+    if not rep:
+        return {"rep_id": rep_id, "access_enabled": False, "exists": False}
+    enabled = bool(rep.access_enabled) and bool(rep.is_active)
+    return {"rep_id": rep_id, "access_enabled": enabled, "exists": True}
+
+
+@router.put("/{rep_id}/access")
+def set_rep_access(rep_id: int, data: dict, db: Session = Depends(get_db)):
+    """Habilita o deshabilita el acceso de un visitador a la plataforma (admin)."""
+    rep = db.query(MedicalRep).filter(MedicalRep.id == rep_id).first()
+    if not rep:
+        raise HTTPException(status_code=404, detail="Visitador no encontrado")
+    rep.access_enabled = bool(data.get("enabled"))
+    if not rep.access_enabled:
+        # Cerrar las sesiones de seguimiento abiertas
+        now = datetime.utcnow()
+        for s in db.query(UserSession).filter(UserSession.rep_id == rep_id, UserSession.logout_at.is_(None)).all():
+            s.logout_at = now
+    db.commit()
+    return {"rep_id": rep_id, "access_enabled": rep.access_enabled}
+
+
 @router.get("/{rep_id}", response_model=MedicalRepOut)
 def get_rep(rep_id: int, db: Session = Depends(get_db)):
     rep = db.query(MedicalRep).filter(MedicalRep.id == rep_id).first()

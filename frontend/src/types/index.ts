@@ -15,6 +15,7 @@ export interface MedicalRep {
   territory?: string;
   zone?: string;
   is_active: boolean;
+  access_enabled?: boolean;
   created_at?: string;
   doctor_count?: number;
   business_lines?: BusinessLine[];

@@ -13,12 +13,19 @@ export default function RepLogin() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [blockedNotice] = useState(() => {
+    try {
+      const v = localStorage.getItem('vm_access_blocked');
+      if (v) localStorage.removeItem('vm_access_blocked');
+      return !!v;
+    } catch { return false; }
+  });
 
   useEffect(() => {
     repsApi.getAll()
       .then(data => {
         // Filter out placeholder reps
-        const active = data.filter((r: any) => r.is_active);
+        const active = data.filter((r: any) => r.is_active && r.access_enabled !== false);
         setReps(active);
       })
       .catch(() => setReps([]))
@@ -63,6 +70,11 @@ export default function RepLogin() {
           <p className="text-gray-500 mt-1 text-sm">Ingresa a tu panel de gestion</p>
         </div>
 
+        {blockedNotice && (
+          <div className="mb-4 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+            Tu acceso a la plataforma fue deshabilitado por el administrador. Si crees que es un error, contáctalo.
+          </div>
+        )}
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label className="label">Selecciona tu perfil</label>

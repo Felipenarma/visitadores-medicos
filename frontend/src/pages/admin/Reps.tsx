@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Edit2, Trash2, Users, MapPin, ChevronRight } from 'lucide-react';
+import { Plus, Edit2, Trash2, Users, MapPin, ChevronRight, Lock, Unlock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Modal from '../../components/Modal';
 import { repsApi, businessLinesApi } from '../../api';
@@ -32,6 +32,25 @@ export default function Reps() {
   };
 
   useEffect(() => { load(); }, []);
+
+  // Habilitar / deshabilitar el acceso del visitador a la plataforma
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const toggleAccess = async (rep: MedicalRep) => {
+    const enabled = rep.access_enabled !== false;
+    const msg = enabled
+      ? `¿Bloquear el acceso de ${rep.name} a la plataforma?\n\nNo podrá entrar y, si está conectado, su sesión se cerrará en unos minutos. Sus médicos, visitas y ventas no cambian.`
+      : `¿Habilitar nuevamente el acceso de ${rep.name}?`;
+    if (!window.confirm(msg)) return;
+    setTogglingId(rep.id);
+    try {
+      const res = await repsApi.setAccess(rep.id, !enabled);
+      setReps(prev => prev.map(r => r.id === rep.id ? { ...r, access_enabled: res.access_enabled } : r));
+    } catch {
+      alert('No se pudo cambiar el acceso. Intenta de nuevo.');
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -167,6 +186,24 @@ export default function Reps() {
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Acceso a la plataforma */}
+              <div className={`mt-3 flex items-center justify-between rounded-lg px-3 py-2 ${rep.access_enabled !== false ? 'bg-green-50' : 'bg-red-50'}`}>
+                <span className={`text-xs font-medium flex items-center gap-1.5 ${rep.access_enabled !== false ? 'text-green-700' : 'text-red-600'}`}>
+                  {rep.access_enabled !== false ? <Unlock size={13} /> : <Lock size={13} />}
+                  Acceso a la plataforma: {rep.access_enabled !== false ? 'Habilitado' : 'Bloqueado'}
+                </span>
+                <button
+                  onClick={() => toggleAccess(rep)}
+                  disabled={togglingId === rep.id}
+                  role="switch"
+                  aria-checked={rep.access_enabled !== false}
+                  title={rep.access_enabled !== false ? 'Bloquear acceso' : 'Habilitar acceso'}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${rep.access_enabled !== false ? 'bg-green-500' : 'bg-gray-300'}`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${rep.access_enabled !== false ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                </button>
               </div>
 
               <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between">

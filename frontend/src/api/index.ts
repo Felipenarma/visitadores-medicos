@@ -30,6 +30,10 @@ export const repsApi = {
     api.get(`/reps/${id}/target`, { params: { ...(month && { month }), ...(year && { year }) } }).then(r => r.data),
   setTarget: (id: number, data: { month: number; year: number; target_visits: number }) =>
     api.post(`/reps/${id}/target`, data).then(r => r.data),
+  getAccess: (id: number) =>
+    api.get<{ rep_id: number; access_enabled: boolean; exists: boolean }>(`/reps/${id}/access`).then(r => r.data),
+  setAccess: (id: number, enabled: boolean) =>
+    api.put<{ rep_id: number; access_enabled: boolean }>(`/reps/${id}/access`, { enabled }).then(r => r.data),
 };
 
 // Doctors

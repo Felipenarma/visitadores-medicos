@@ -23,6 +23,11 @@ def start_session(data: dict, db: Session = Depends(get_db)):
     rep_id = data.get("rep_id")
     if not rep_id:
         return {"error": "rep_id requerido"}
+    from ..models import MedicalRep
+    rep = db.query(MedicalRep).filter(MedicalRep.id == rep_id).first()
+    if rep is not None and (not rep.access_enabled or not rep.is_active):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=403, detail="Acceso deshabilitado")
     now = datetime.utcnow()
     session = UserSession(
         rep_id=rep_id, login_at=now, last_activity=now,

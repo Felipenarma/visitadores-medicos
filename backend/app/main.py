@@ -51,6 +51,7 @@ def run_migrations():
         "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS info_completed_at TIMESTAMP",
         "ALTER TABLE visits ADD COLUMN IF NOT EXISTS origin VARCHAR(30)",
         "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS has_commission BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE medical_reps ADD COLUMN IF NOT EXISTS access_enabled BOOLEAN NOT NULL DEFAULT TRUE",
         # RUT/pasaporte de hasta 50 caracteres (antes 20: un pasaporte extranjero hacía fallar la carga de ventas)
         "ALTER TABLE sales ALTER COLUMN rut_paciente TYPE VARCHAR(50)",
         "ALTER TABLE sales ALTER COLUMN rut_doctor TYPE VARCHAR(50)",

@@ -35,6 +35,7 @@ class MedicalRepBase(BaseModel):
     territory: Optional[str] = None
     zone: Optional[str] = None
     is_active: Optional[bool] = True
+    access_enabled: Optional[bool] = True
 
 
 class MedicalRepCreate(MedicalRepBase):

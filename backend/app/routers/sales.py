@@ -14,6 +14,28 @@ from ..schemas import SaleOut, SalesSummaryItem
 router = APIRouter(prefix="/api/sales", tags=["sales"])
 
 
+def _read_sales_excel(content: bytes) -> pd.DataFrame:
+    """Lee el Excel de ventas eligiendo la hoja que contiene las recetas.
+    Algunos reportes (ej. "análisis comercial") traen primero una hoja "Portada" con el
+    resumen del período; se elige la hoja cuyas columnas parecen de ventas (prescriptor,
+    RUT, monto, fecha...). Con una sola hoja, se usa esa."""
+    sheets = pd.read_excel(io.BytesIO(content), sheet_name=None)
+    if not sheets:
+        raise ValueError("El archivo no tiene hojas")
+    if len(sheets) == 1:
+        return next(iter(sheets.values()))
+    keys = ("prescriptor", "rut", "medico", "médico", "doctor", "profesional", "monto",
+            "precio", "fecha", "paciente", "producto", "preparaci", "cotizaci", "ot")
+    def score(name, df):
+        cols = " ".join(str(c).lower() for c in df.columns)
+        sc = sum(1 for k in keys if k in cols)
+        if str(name).strip().lower() in ("recetas", "ventas", "detalle"):
+            sc += 5
+        return (sc, len(df))
+    best = max(sheets.items(), key=lambda kv: score(*kv))
+    return best[1]
+
+
 def _norm_rut(r):
     """Normaliza RUT eliminando puntos, guiones, espacios y ceros iniciales."""
     if not r:
@@ -144,7 +166,7 @@ async def upload_sales(file: UploadFile = File(...), db: Session = Depends(get_d
         if file.filename.endswith(".csv"):
             df = pd.read_csv(io.BytesIO(content))
         elif file.filename.endswith((".xlsx", ".xls")):
-            df = pd.read_excel(io.BytesIO(content))
+            df = _read_sales_excel(content)
         else:
             raise HTTPException(status_code=400, detail="Formato no soportado. Use CSV o Excel.")
     except Exception as e:
@@ -266,7 +288,7 @@ async def _upload_consolidado_impl(
         if file.filename.endswith(".csv"):
             df = pd.read_csv(io.BytesIO(content))
         elif file.filename.endswith((".xlsx", ".xls")):
-            df = pd.read_excel(io.BytesIO(content))
+            df = _read_sales_excel(content)
         else:
             raise HTTPException(status_code=400, detail="Formato no soportado. Use CSV o Excel.")
     except Exception as e:

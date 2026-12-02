@@ -46,6 +46,9 @@ class MedicalRep(Base):
     zone = Column(String(100), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     is_active = Column(Boolean, default=True)
+    # Acceso a la plataforma (independiente de is_active, que también afecta comisiones/reportes).
+    # False = no aparece en el login del visitador y su sesión abierta se cierra sola.
+    access_enabled = Column(Boolean, default=True, nullable=False, server_default="true")
 
     doctors = relationship("Doctor", back_populates="rep")
     visits = relationship("Visit", back_populates="rep")
