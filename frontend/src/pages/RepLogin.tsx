@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Stethoscope, LogIn } from 'lucide-react';
+import { Stethoscope, LogIn, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { repsApi } from '../api';
 
@@ -13,12 +13,18 @@ export default function RepLogin() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [blockedNotice] = useState(() => {
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [notice] = useState<string | null>(() => {
     try {
       const v = localStorage.getItem('vm_access_blocked');
       if (v) localStorage.removeItem('vm_access_blocked');
-      return !!v;
-    } catch { return false; }
+      if (v === 'password') return 'Tu clave fue cambiada por el administrador. Ingresa con tu nueva clave.';
+      if (v === 'relogin') return 'Ahora el ingreso requiere tu clave personal. Si no la tienes, pídela al administrador.';
+      if (v) return 'Tu acceso a la plataforma fue deshabilitado por el administrador. Si crees que es un error, contáctalo.';
+      return null;
+    } catch { return null; }
   });
 
   useEffect(() => {
@@ -41,7 +47,7 @@ export default function RepLogin() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -49,14 +55,29 @@ export default function RepLogin() {
       setError('Selecciona tu perfil');
       return;
     }
+    if (!password) {
+      setError('Ingresa tu clave');
+      return;
+    }
 
-    login({
-      name,
-      email,
-      role: 'rep',
-      rep_id: parseInt(repId),
-    });
-    navigate('/rep/dashboard');
+    setSubmitting(true);
+    try {
+      const res = await repsApi.login(parseInt(repId), password);
+      login({
+        name: res.name || name,
+        email: res.email || email,
+        role: 'rep',
+        rep_id: res.rep_id,
+        auth_v: 2,
+        pw_at: res.password_updated_at,
+      });
+      navigate('/rep/dashboard');
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'No se pudo ingresar. Revisa tu conexión e intenta de nuevo.');
+      setPassword('');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -70,9 +91,9 @@ export default function RepLogin() {
           <p className="text-gray-500 mt-1 text-sm">Ingresa a tu panel de gestion</p>
         </div>
 
-        {blockedNotice && (
-          <div className="mb-4 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
-            Tu acceso a la plataforma fue deshabilitado por el administrador. Si crees que es un error, contáctalo.
+        {notice && (
+          <div className="mb-4 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+            {notice}
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -103,6 +124,24 @@ export default function RepLogin() {
             </div>
           )}
 
+          <div>
+            <label className="label">Clave</label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                className="input pr-10"
+                placeholder="Tu clave de acceso"
+                autoComplete="current-password"
+              />
+              <button type="button" onClick={() => setShowPassword(v => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600" tabIndex={-1}>
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </div>
+
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">
               {error}
@@ -111,7 +150,7 @@ export default function RepLogin() {
 
           <button
             type="submit"
-            disabled={!repId}
+            disabled={!repId || submitting}
             className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <LogIn size={18} />

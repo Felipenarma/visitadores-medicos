@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Shield, LogIn, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-
-const ADMIN_PASSWORD = 'narma2026';
+import { authApi } from '../api';
 
 export default function AdminLogin() {
   const { login } = useAuth();
@@ -12,8 +11,9 @@ export default function AdminLogin() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -22,15 +22,21 @@ export default function AdminLogin() {
       return;
     }
 
-    if (password !== ADMIN_PASSWORD) {
-      setError('Clave incorrecta');
+    setSubmitting(true);
+    try {
+      await authApi.adminLogin(password);
+    } catch (err: any) {
+      setError(err?.response?.data?.detail || 'No se pudo verificar la clave. Revisa tu conexión.');
+      setSubmitting(false);
       return;
     }
+    setSubmitting(false);
 
     login({
       name: name.trim(),
       email: 'admin@narma.cl',
       role: 'admin',
+      auth_v: 2,
     });
     navigate('/admin/dashboard');
   };
@@ -87,7 +93,7 @@ export default function AdminLogin() {
             </div>
           )}
 
-          <button type="submit" className="w-full flex items-center justify-center gap-2 py-3 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition-colors font-medium">
+          <button type="submit" disabled={submitting} className="w-full flex items-center justify-center gap-2 py-3 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition-colors font-medium disabled:opacity-60">
             <LogIn size={18} />
             Ingresar como Admin
           </button>

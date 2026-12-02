@@ -51,6 +51,8 @@ class MedicalRepUpdate(MedicalRepBase):
 class MedicalRepOut(MedicalRepBase):
     id: int
     created_at: Optional[datetime] = None
+    has_password: Optional[bool] = False
+    password_updated_at: Optional[datetime] = None
     doctor_count: Optional[int] = 0
     business_lines: Optional[List["BusinessLineOut"]] = []
 

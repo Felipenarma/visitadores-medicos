@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Edit2, Trash2, Users, MapPin, ChevronRight, Lock, Unlock } from 'lucide-react';
+import { Plus, Edit2, Trash2, Users, MapPin, ChevronRight, Lock, Unlock, KeyRound, Copy, Check, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Modal from '../../components/Modal';
 import { repsApi, businessLinesApi } from '../../api';
@@ -32,6 +32,41 @@ export default function Reps() {
   };
 
   useEffect(() => { load(); }, []);
+
+  // Clave de acceso del visitador
+  const [pwRep, setPwRep] = useState<MedicalRep | null>(null);
+  const [pwValue, setPwValue] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwSaved, setPwSaved] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const openPassword = (rep: MedicalRep) => {
+    setPwRep(rep); setPwValue(''); setPwError(''); setPwSaved(null); setCopied(false);
+  };
+  const generatePassword = () => {
+    const n = new Uint32Array(1);
+    crypto.getRandomValues(n);
+    setPwValue(String(100000 + (n[0] % 900000)));  // 6 dígitos
+  };
+  const savePassword = async () => {
+    if (!pwRep) return;
+    if (pwValue.trim().length < 4) { setPwError('La clave debe tener al menos 4 caracteres'); return; }
+    setPwSaving(true); setPwError('');
+    try {
+      const res = await repsApi.setPassword(pwRep.id, pwValue.trim());
+      setReps(prev => prev.map(r => r.id === pwRep.id ? { ...r, has_password: true, password_updated_at: res.password_updated_at } : r));
+      setPwSaved(pwValue.trim());
+    } catch (e: any) {
+      setPwError(e?.response?.data?.detail || 'No se pudo guardar la clave.');
+    } finally { setPwSaving(false); }
+  };
+  const copyPassword = () => {
+    if (!pwSaved || !pwRep) return;
+    const text = `Tu clave para la app de visitadores Narma es: ${pwSaved}`;
+    navigator.clipboard?.writeText(text).then(() => setCopied(true)).catch(() => {});
+  };
+  const withoutPassword = reps.filter(r => r.is_active && r.access_enabled !== false && !r.has_password);
 
   // Habilitar / deshabilitar el acceso del visitador a la plataforma
   const [togglingId, setTogglingId] = useState<number | null>(null);
@@ -134,6 +169,16 @@ export default function Reps() {
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
         </div>
       ) : (
+        <>
+        {withoutPassword.length > 0 && (
+          <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex items-start gap-2">
+            <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+            <span>
+              <strong>{withoutPassword.length} visitador{withoutPassword.length > 1 ? 'es' : ''} sin clave</strong>
+              {' '}({withoutPassword.map(r => r.name).join(', ')}): no podrán entrar a la plataforma hasta que les asignes una.
+            </span>
+          </div>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {reps.map(rep => (
             <div key={rep.id} className="card hover:shadow-md transition-shadow">
@@ -188,6 +233,22 @@ export default function Reps() {
                 )}
               </div>
 
+              {/* Clave de acceso */}
+              <div className={`mt-3 flex items-center justify-between rounded-lg px-3 py-2 ${rep.has_password ? 'bg-gray-50' : 'bg-amber-50'}`}>
+                <span className={`text-xs font-medium flex items-center gap-1.5 ${rep.has_password ? 'text-gray-600' : 'text-amber-700'}`}>
+                  <KeyRound size={13} />
+                  {rep.has_password
+                    ? `Clave asignada${rep.password_updated_at ? ` · ${new Date(rep.password_updated_at.endsWith('Z') ? rep.password_updated_at : rep.password_updated_at + 'Z').toLocaleDateString('es-CL')}` : ''}`
+                    : 'Sin clave: no puede entrar'}
+                </span>
+                <button
+                  onClick={() => openPassword(rep)}
+                  className={`text-xs font-medium px-2 py-1 rounded-lg transition-colors ${rep.has_password ? 'text-blue-600 hover:bg-blue-50' : 'bg-amber-500 text-white hover:bg-amber-600'}`}
+                >
+                  {rep.has_password ? 'Cambiar clave' : 'Asignar clave'}
+                </button>
+              </div>
+
               {/* Acceso a la plataforma */}
               <div className={`mt-3 flex items-center justify-between rounded-lg px-3 py-2 ${rep.access_enabled !== false ? 'bg-green-50' : 'bg-red-50'}`}>
                 <span className={`text-xs font-medium flex items-center gap-1.5 ${rep.access_enabled !== false ? 'text-green-700' : 'text-red-600'}`}>
@@ -228,6 +289,7 @@ export default function Reps() {
             </div>
           )}
         </div>
+        </>
       )}
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Editar Visitador' : 'Nuevo Visitador'}>
@@ -290,6 +352,51 @@ export default function Reps() {
             </button>
           </div>
         </div>
+      </Modal>
+
+      {/* Clave de acceso */}
+      <Modal isOpen={!!pwRep} onClose={() => setPwRep(null)} title={pwRep ? `Clave de acceso — ${pwRep.name}` : 'Clave de acceso'}>
+        {pwRep && (pwSaved ? (
+          <div className="space-y-4">
+            <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center">
+              <p className="text-sm text-green-700 mb-2">Clave guardada. Envíasela a {pwRep.name}:</p>
+              <p className="text-3xl font-bold tracking-widest text-gray-900 font-mono">{pwSaved}</p>
+            </div>
+            <p className="text-xs text-gray-500">
+              Por seguridad la clave no se puede volver a ver: si se pierde, asigna una nueva.
+              {' '}Si {pwRep.name} tenía la app abierta, se le pedirá ingresar de nuevo con esta clave.
+            </p>
+            <div className="flex gap-3">
+              <button onClick={copyPassword} className="btn-secondary flex-1 flex items-center justify-center gap-2">
+                {copied ? <><Check size={15} /> Copiado</> : <><Copy size={15} /> Copiar mensaje</>}
+              </button>
+              <button onClick={() => setPwRep(null)} className="btn-primary flex-1">Listo</button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              {pwRep.has_password
+                ? 'La clave actual dejará de funcionar y la sesión abierta del visitador se cerrará.'
+                : 'Asigna la clave con la que este visitador entrará a la plataforma.'}
+            </p>
+            <div>
+              <label className="label">Nueva clave (mínimo 4 caracteres)</label>
+              <div className="flex gap-2">
+                <input className="input flex-1 font-mono" value={pwValue} onChange={e => setPwValue(e.target.value)}
+                  placeholder="Ej: 482913" autoFocus />
+                <button type="button" onClick={generatePassword} className="btn-secondary whitespace-nowrap">Generar</button>
+              </div>
+            </div>
+            {pwError && <p className="text-red-600 text-sm">{pwError}</p>}
+            <div className="flex gap-3 pt-2">
+              <button onClick={() => setPwRep(null)} className="btn-secondary flex-1">Cancelar</button>
+              <button onClick={savePassword} disabled={pwSaving} className="btn-primary flex-1">
+                {pwSaving ? 'Guardando...' : 'Guardar clave'}
+              </button>
+            </div>
+          </div>
+        ))}
       </Modal>
     </div>
   );

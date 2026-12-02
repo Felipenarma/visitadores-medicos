@@ -27,7 +27,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const stored = localStorage.getItem('vm_user');
     if (stored) {
       try {
-        setUser(JSON.parse(stored));
+        const u = JSON.parse(stored);
+        // Sesiones de visitador iniciadas antes de que existieran las claves: pedir ingreso con clave
+        if (u?.role === 'rep' && u.auth_v !== 2) {
+          localStorage.removeItem('vm_user');
+          localStorage.removeItem(SESSION_KEY);
+          try { localStorage.setItem(BLOCKED_KEY, 'relogin'); } catch { /* ignore */ }
+        } else {
+          setUser(u);
+        }
       } catch {
         localStorage.removeItem('vm_user');
       }
@@ -109,8 +117,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const check = () => {
       repsApi.getAccess(repId)
         .then(res => {
-          if (cancelled || res.access_enabled) return;
-          try { localStorage.setItem(BLOCKED_KEY, '1'); } catch { /* ignore */ }
+          if (cancelled) return;
+          let reason: string | null = null;
+          if (!res.access_enabled) reason = '1';
+          else if (res.password_updated_at && res.password_updated_at !== (user.pw_at ?? null)) reason = 'password';
+          if (!reason) return;
+          try { localStorage.setItem(BLOCKED_KEY, reason); } catch { /* ignore */ }
           logout();
           window.location.href = '/visitador';
         })

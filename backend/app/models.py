@@ -49,6 +49,9 @@ class MedicalRep(Base):
     # Acceso a la plataforma (independiente de is_active, que también afecta comisiones/reportes).
     # False = no aparece en el login del visitador y su sesión abierta se cierra sola.
     access_enabled = Column(Boolean, default=True, nullable=False, server_default="true")
+    # Clave de acceso del visitador (hash PBKDF2; nunca se guarda la clave en texto)
+    password_hash = Column(String(200), nullable=True)
+    password_updated_at = Column(DateTime, nullable=True)
 
     doctors = relationship("Doctor", back_populates="rep")
     visits = relationship("Visit", back_populates="rep")

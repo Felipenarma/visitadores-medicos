@@ -7,6 +7,7 @@ import random
 
 from .database import engine, get_db, Base
 from .models import BusinessLine, MedicalRep, Doctor, Visit, Sale
+from .routers import auth as auth_router
 from .routers import business_lines, reps, doctors, visits, sales, cardex, dashboard, ai_agent, images, mike, knowledge, sessions, export, backups
 
 # Create tables (checkfirst=True avoids errors if tables already exist)
@@ -52,6 +53,8 @@ def run_migrations():
         "ALTER TABLE visits ADD COLUMN IF NOT EXISTS origin VARCHAR(30)",
         "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS has_commission BOOLEAN NOT NULL DEFAULT FALSE",
         "ALTER TABLE medical_reps ADD COLUMN IF NOT EXISTS access_enabled BOOLEAN NOT NULL DEFAULT TRUE",
+        "ALTER TABLE medical_reps ADD COLUMN IF NOT EXISTS password_hash VARCHAR(200)",
+        "ALTER TABLE medical_reps ADD COLUMN IF NOT EXISTS password_updated_at TIMESTAMP",
         # RUT/pasaporte de hasta 50 caracteres (antes 20: un pasaporte extranjero hacía fallar la carga de ventas)
         "ALTER TABLE sales ALTER COLUMN rut_paciente TYPE VARCHAR(50)",
         "ALTER TABLE sales ALTER COLUMN rut_doctor TYPE VARCHAR(50)",
@@ -94,6 +97,7 @@ app.add_middleware(
 
 # Include routers
 app.include_router(business_lines.router)
+app.include_router(auth_router.router)
 app.include_router(reps.router)
 app.include_router(doctors.router)
 app.include_router(visits.router)

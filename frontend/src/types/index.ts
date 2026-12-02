@@ -16,6 +16,8 @@ export interface MedicalRep {
   zone?: string;
   is_active: boolean;
   access_enabled?: boolean;
+  has_password?: boolean;
+  password_updated_at?: string | null;
   created_at?: string;
   doctor_count?: number;
   business_lines?: BusinessLine[];
@@ -272,6 +274,8 @@ export interface User {
   email: string;
   role: 'admin' | 'rep';
   rep_id?: number;
+  auth_v?: number;          // 2 = ingresó con clave (visitador) o verificada en servidor (admin)
+  pw_at?: string | null;    // fecha de la clave con que ingresó el visitador
 }
 
 export type DoctorInfoField = 'phone' | 'email' | 'medical_center' | 'specialty';

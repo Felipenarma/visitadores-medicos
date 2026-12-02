@@ -20,6 +20,10 @@ export const businessLinesApi = {
 };
 
 // Medical Reps
+export const authApi = {
+  adminLogin: (password: string) => api.post<{ ok: boolean }>('/auth/admin-login', { password }).then(r => r.data),
+};
+
 export const repsApi = {
   getAll: () => api.get<MedicalRep[]>('/reps/').then(r => r.data),
   getOne: (id: number) => api.get<MedicalRep>(`/reps/${id}`).then(r => r.data),
@@ -31,7 +35,11 @@ export const repsApi = {
   setTarget: (id: number, data: { month: number; year: number; target_visits: number }) =>
     api.post(`/reps/${id}/target`, data).then(r => r.data),
   getAccess: (id: number) =>
-    api.get<{ rep_id: number; access_enabled: boolean; exists: boolean }>(`/reps/${id}/access`).then(r => r.data),
+    api.get<{ rep_id: number; access_enabled: boolean; exists: boolean; has_password?: boolean; password_updated_at?: string | null }>(`/reps/${id}/access`).then(r => r.data),
+  login: (rep_id: number, password: string) =>
+    api.post<{ rep_id: number; name: string; email: string; password_updated_at: string | null }>('/reps/login', { rep_id, password }).then(r => r.data),
+  setPassword: (id: number, password: string) =>
+    api.put<{ rep_id: number; has_password: boolean; password_updated_at: string }>(`/reps/${id}/password`, { password }).then(r => r.data),
   setAccess: (id: number, enabled: boolean) =>
     api.put<{ rep_id: number; access_enabled: boolean }>(`/reps/${id}/access`, { enabled }).then(r => r.data),
 };
