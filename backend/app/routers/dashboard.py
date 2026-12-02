@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import func, and_, case
 import math
@@ -960,6 +960,7 @@ def get_rep_detail(
 
 @router.get("/rep-commissions")
 def get_rep_commissions(
+    request: Request,
     month: int = Query(default=None),
     year: int = Query(default=None),
     db: Session = Depends(get_db)
@@ -1213,6 +1214,10 @@ def get_rep_commissions(
         g["avg_ticket_net"] = round(g["net_amount"] / g["sales_count"]) if g.get("sales_count") else None
         for d in g.get("doctors_detail", []):
             d["net_amount"] = round(d.get("amount", 0) or 0, 0)
+
+    # Un visitador solo ve su propio resumen
+    if getattr(request.state, "role", None) == "rep":
+        result = [g for g in result if g.get("rep_id") == request.state.rep_id]
 
     return result
 

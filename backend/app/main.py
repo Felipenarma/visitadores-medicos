@@ -84,7 +84,16 @@ def clean_nan_values():
 
 clean_nan_values()
 
-app = FastAPI(title="Visitadores Médicos API", version="1.0.0")
+import os as _os
+_docs = _os.getenv("ENABLE_API_DOCS", "").lower() in ("1", "true", "yes")
+app = FastAPI(title="Visitadores Médicos API", version="1.0.0",
+              docs_url="/docs" if _docs else None, redoc_url=None,
+              openapi_url="/openapi.json" if _docs else None)
+
+# Toda la API exige sesión firmada (ver app/security.py). Se agrega antes que CORS
+# para que CORS quede por fuera y las respuestas 401/403 lleguen al navegador.
+from .security import AuthMiddleware
+app.add_middleware(AuthMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -135,10 +144,12 @@ def run_weekly_report_job():
     try:
         # Call own endpoint internally
         import urllib.request
+        import os
+        from .auth import INTERNAL_TOKEN
         req = urllib.request.Request(
-            "http://localhost:8000/api/mike/weekly-report",
+            f"http://127.0.0.1:{os.getenv('PORT', '8000')}/api/mike/weekly-report",
             method="POST",
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json", "X-Internal-Token": INTERNAL_TOKEN}
         )
         urllib.request.urlopen(req, timeout=60)
     except Exception:

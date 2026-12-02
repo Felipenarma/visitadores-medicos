@@ -6,10 +6,58 @@ import type {
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
+export interface RepDevice {
+  id: number;
+  rep_id: number;
+  rep_name?: string | null;
+  label?: string | null;
+  user_agent?: string | null;
+  status: 'pending' | 'approved' | 'revoked';
+  created_at?: string | null;
+  approved_at?: string | null;
+  last_login_at?: string | null;
+}
+
 const api = axios.create({
   baseURL: API_URL,
   headers: { 'Content-Type': 'application/json' },
 });
+
+// ── Sesión firmada: se adjunta a cada consulta; si vence o se revoca, volver al ingreso ──
+const TOKEN_KEY = 'vm_token';
+export function setAuthToken(token: string | null) {
+  try { token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+}
+export function getAuthToken(): string | null {
+  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+api.interceptors.request.use(config => {
+  const t = getAuthToken();
+  if (t) config.headers.Authorization = `Bearer ${t}`;
+  return config;
+});
+const LOGIN_PATHS = ['/auth/admin-login', '/reps/login', '/reps/login-options'];
+api.interceptors.response.use(
+  r => r,
+  error => {
+    const status = error?.response?.status;
+    const url: string = error?.config?.url || '';
+    if (status === 401 && !LOGIN_PATHS.some(p => url.includes(p))) {
+      let role = '';
+      try { role = JSON.parse(localStorage.getItem('vm_user') || '{}').role || ''; } catch { /* ignore */ }
+      try {
+        localStorage.removeItem('vm_user');
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem('vm_session_id');
+        if (role === 'rep') localStorage.setItem('vm_access_blocked', error?.response?.data?.code === 'device' ? 'device' : 'expired');
+      } catch { /* ignore */ }
+      const target = role === 'admin' ? '/admin-login' : '/visitador';
+      if (window.location.pathname !== target) window.location.href = target;
+    }
+    return Promise.reject(error);
+  }
+);
+export { api };
 
 // Business Lines
 export const businessLinesApi = {
@@ -21,7 +69,7 @@ export const businessLinesApi = {
 
 // Medical Reps
 export const authApi = {
-  adminLogin: (password: string) => api.post<{ ok: boolean }>('/auth/admin-login', { password }).then(r => r.data),
+  adminLogin: (password: string) => api.post<{ ok: boolean; token: string }>('/auth/admin-login', { password }).then(r => r.data),
 };
 
 export const repsApi = {
@@ -36,8 +84,14 @@ export const repsApi = {
     api.post(`/reps/${id}/target`, data).then(r => r.data),
   getAccess: (id: number) =>
     api.get<{ rep_id: number; access_enabled: boolean; exists: boolean; has_password?: boolean; password_updated_at?: string | null }>(`/reps/${id}/access`).then(r => r.data),
-  login: (rep_id: number, password: string) =>
-    api.post<{ rep_id: number; name: string; email: string; password_updated_at: string | null }>('/reps/login', { rep_id, password }).then(r => r.data),
+  login: (rep_id: number, password: string, device: { device_id: string; device_label: string; app_mode: string }) =>
+    api.post<{ rep_id: number; name: string; email: string; password_updated_at: string | null; token: string }>('/reps/login', { rep_id, password, ...device }).then(r => r.data),
+  devices: (params?: { rep_id?: number; status?: string }) =>
+    api.get<RepDevice[]>('/reps/devices', { params }).then(r => r.data),
+  setDeviceStatus: (id: number, status: 'approved' | 'revoked') =>
+    api.put<RepDevice>(`/reps/devices/${id}`, { status }).then(r => r.data),
+  deleteDevice: (id: number) => api.delete(`/reps/devices/${id}`).then(r => r.data),
+  loginOptions: () => api.get<{ id: number; name: string }[]>('/reps/login-options').then(r => r.data),
   setPassword: (id: number, password: string) =>
     api.put<{ rep_id: number; has_password: boolean; password_updated_at: string }>(`/reps/${id}/password`, { password }).then(r => r.data),
   setAccess: (id: number, enabled: boolean) =>

@@ -313,3 +313,21 @@ class DataBackup(Base):
     summary = Column(Text, nullable=True)            # JSON con conteos
     emailed = Column(Boolean, default=False)
     email_error = Column(Text, nullable=True)
+
+
+class RepDevice(Base):
+    """Teléfono desde el que un visitador usa la app instalada.
+    Un dispositivo nuevo queda 'pending' hasta que el administrador lo aprueba."""
+    __tablename__ = "rep_devices"
+    __table_args__ = (UniqueConstraint("rep_id", "device_id", name="uq_rep_device"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    rep_id = Column(Integer, ForeignKey("medical_reps.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_id = Column(String(64), nullable=False, index=True)
+    label = Column(String(120), nullable=True)        # p. ej. "iPhone · App instalada"
+    user_agent = Column(String(400), nullable=True)
+    status = Column(String(20), nullable=False, default="pending", server_default="pending")  # pending | approved | revoked
+    created_at = Column(DateTime, server_default=func.now())
+    approved_at = Column(DateTime, nullable=True)
+    last_login_at = Column(DateTime, nullable=True)
+

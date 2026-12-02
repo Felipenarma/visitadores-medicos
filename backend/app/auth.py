@@ -55,3 +55,53 @@ def register_ok(key: str) -> None:
 def admin_password() -> str:
     # Definir ADMIN_PASSWORD en Railway; si no existe se mantiene la clave anterior para no dejar fuera al admin.
     return (os.getenv("ADMIN_PASSWORD") or "narma2026").strip()
+
+
+# ── Sesiones firmadas ─────────────────────────────────────────────────────────
+import base64
+import json
+
+ADMIN_TTL = 12 * 3600            # 12 horas
+REP_TTL = 30 * 24 * 3600         # 30 días (se revoca antes si se bloquea o se cambia la clave)
+INTERNAL_TOKEN = secrets.token_urlsafe(32)   # solo para llamadas internas del propio servidor
+
+
+def _secret() -> bytes:
+    s = (os.getenv("SECRET_KEY") or "").strip()
+    if not s:
+        # Respaldo estable entre reinicios si no se definió SECRET_KEY (recomendado definirla en Railway)
+        s = "vm-" + (os.getenv("DATABASE_URL") or "local") + "|" + admin_password()
+    return hashlib.sha256(s.encode("utf-8")).digest()
+
+
+def _b64(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def _unb64(s: str) -> bytes:
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def make_token(role: str, rep_id=None, pw_at=None, device=None) -> str:
+    now = int(time.time())
+    payload = {"r": role, "id": rep_id, "pw": pw_at, "iat": now,
+               "exp": now + (ADMIN_TTL if role == "admin" else REP_TTL)}
+    if device:
+        payload["d"] = device
+    body = _b64(json.dumps(payload, separators=(",", ":")).encode())
+    sig = _b64(hmac.new(_secret(), body.encode(), hashlib.sha256).digest())
+    return f"{body}.{sig}"
+
+
+def read_token(token: str):
+    try:
+        body, sig = token.split(".")
+        good = _b64(hmac.new(_secret(), body.encode(), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, good):
+            return None
+        payload = json.loads(_unb64(body))
+        if int(payload.get("exp", 0)) < time.time():
+            return None
+        return payload
+    except Exception:
+        return None

@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapPin, RefreshCw, Filter } from 'lucide-react';
-import { repsApi } from '../../api';
+import { repsApi, api } from '../../api';
 import type { MedicalRep } from '../../types';
 
-const API_URL = import.meta.env.VITE_API_URL || '/api';
 
 interface LocationEvent {
   type: 'visit' | 'agent';
@@ -47,8 +46,7 @@ export default function LocationMap() {
     try {
       const params = new URLSearchParams({ days: String(filterDays) });
       if (filterRep) params.set('rep_id', String(filterRep));
-      const res = await fetch(`${API_URL}/dashboard/locations?${params}`);
-      const data = await res.json();
+      const { data } = await api.get(`/dashboard/locations?${params}`);
       setEvents(data.events || []);
       setTotal(data.total || 0);
     } catch {

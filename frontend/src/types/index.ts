@@ -274,7 +274,7 @@ export interface User {
   email: string;
   role: 'admin' | 'rep';
   rep_id?: number;
-  auth_v?: number;          // 2 = ingresó con clave (visitador) o verificada en servidor (admin)
+  auth_v?: number;          // 3 = visitador con clave + teléfono aprobado; 2 = admin verificado en servidor
   pw_at?: string | null;    // fecha de la clave con que ingresó el visitador
 }
 

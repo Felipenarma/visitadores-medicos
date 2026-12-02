@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, Users, MapPin, ChevronRight, Lock, Unlock, KeyRound, Copy, Check, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Modal from '../../components/Modal';
+import RepDevicesPanel from '../../components/RepDevicesPanel';
 import { repsApi, businessLinesApi } from '../../api';
 import type { MedicalRep, BusinessLine } from '../../types';
 
@@ -170,6 +171,7 @@ export default function Reps() {
         </div>
       ) : (
         <>
+        <RepDevicesPanel />
         {withoutPassword.length > 0 && (
           <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 flex items-start gap-2">
             <AlertTriangle size={16} className="shrink-0 mt-0.5" />

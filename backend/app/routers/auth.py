@@ -1,7 +1,7 @@
 import hmac
 from fastapi import APIRouter, HTTPException
 
-from ..auth import admin_password, is_locked, register_fail, register_ok
+from ..auth import admin_password, is_locked, register_fail, register_ok, make_token
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -18,4 +18,4 @@ def admin_login(data: dict):
         register_fail(key)
         raise HTTPException(status_code=401, detail="Clave incorrecta")
     register_ok(key)
-    return {"ok": True}
+    return {"ok": True, "token": make_token("admin")}

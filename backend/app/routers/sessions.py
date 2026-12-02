@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from datetime import datetime, timedelta
@@ -18,15 +18,16 @@ def _compute_duration(session: UserSession) -> int:
 
 
 @router.post("/start")
-def start_session(data: dict, db: Session = Depends(get_db)):
+def start_session(data: dict, request: Request, db: Session = Depends(get_db)):
     """Registrar inicio de sesión de un visitador."""
     rep_id = data.get("rep_id")
+    if getattr(request.state, "role", None) == "rep" and str(rep_id) != str(request.state.rep_id):
+        raise HTTPException(status_code=403, detail="No tienes permiso para esta acción.")
     if not rep_id:
         return {"error": "rep_id requerido"}
     from ..models import MedicalRep
     rep = db.query(MedicalRep).filter(MedicalRep.id == rep_id).first()
     if rep is not None and (not rep.access_enabled or not rep.is_active):
-        from fastapi import HTTPException
         raise HTTPException(status_code=403, detail="Acceso deshabilitado")
     now = datetime.utcnow()
     session = UserSession(

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import type { User } from '../types';
-import { sessionsApi, repsApi } from '../api';
+import { sessionsApi, repsApi, getAuthToken, setAuthToken } from '../api';
 import { getGeoPosition } from '../utils/geo';
 
 interface AuthContextType {
@@ -28,11 +28,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (stored) {
       try {
         const u = JSON.parse(stored);
-        // Sesiones de visitador iniciadas antes de que existieran las claves: pedir ingreso con clave
-        if (u?.role === 'rep' && u.auth_v !== 2) {
+        // Sesiones iniciadas antes de las claves / sin sesión firmada: pedir ingreso nuevamente
+        if (!getAuthToken() || (u?.role === 'rep' && u.auth_v !== 3)) {
+          setAuthToken(null);
           localStorage.removeItem('vm_user');
           localStorage.removeItem(SESSION_KEY);
-          try { localStorage.setItem(BLOCKED_KEY, 'relogin'); } catch { /* ignore */ }
+          if (u?.role === 'rep') { try { localStorage.setItem(BLOCKED_KEY, 'relogin'); } catch { /* ignore */ } }
         } else {
           setUser(u);
         }
@@ -107,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     setUser(null);
     localStorage.removeItem('vm_user');
+    setAuthToken(null);
   };
 
   // Si el admin deshabilita el acceso del visitador, cerrar su sesión

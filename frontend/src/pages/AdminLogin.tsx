@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Shield, LogIn, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { authApi } from '../api';
+import { authApi, setAuthToken } from '../api';
 
 export default function AdminLogin() {
   const { login } = useAuth();
@@ -24,7 +24,8 @@ export default function AdminLogin() {
 
     setSubmitting(true);
     try {
-      await authApi.adminLogin(password);
+      const res = await authApi.adminLogin(password);
+      setAuthToken(res.token);
     } catch (err: any) {
       setError(err?.response?.data?.detail || 'No se pudo verificar la clave. Revisa tu conexión.');
       setSubmitting(false);

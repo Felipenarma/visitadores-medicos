@@ -4,7 +4,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
 
 import AdminLogin from './pages/AdminLogin';
-import RepLogin from './pages/RepLogin';
+import RepLogin, { InstallRequired } from './pages/RepLogin';
+import { isInstalledApp } from './utils/device';
 import AdminDashboard from './pages/admin/Dashboard';
 import Reps from './pages/admin/Reps';
 import Doctors from './pages/admin/Doctors';
@@ -35,6 +36,8 @@ function PrivateRoute({ children, role }: { children: React.ReactNode; role?: 'a
   const { user } = useAuth();
   if (!user) return <Navigate to={role === 'admin' ? '/admin-login' : '/visitador'} replace />;
   if (role && user.role !== role) return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/rep/dashboard'} replace />;
+  // Visitadores: solo dentro de la app instalada (si abren el link en el navegador, no ven datos)
+  if (user.role === 'rep' && !isInstalledApp()) return <InstallRequired />;
   return <>{children}</>;
 }
 

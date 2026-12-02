@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 from typing import Any
@@ -719,7 +719,10 @@ def execute_tool(tool_name: str, tool_input: dict, rep_id: int, db: Session) -> 
 
 
 @router.post("/chat", response_model=AgentChatResponse)
-def chat(request: AgentChatRequest, db: Session = Depends(get_db)):
+def chat(request: AgentChatRequest, http_request: Request, db: Session = Depends(get_db)):
+    # Un visitador solo puede conversar como sí mismo
+    if getattr(http_request.state, "role", None) == "rep" and request.rep_id != http_request.state.rep_id:
+        raise HTTPException(status_code=403, detail="No tienes permiso para esta acción.")
     api_key = (os.getenv("ANTHROPIC_API_KEY") or "").strip()
     if not api_key:
         raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY no configurada")

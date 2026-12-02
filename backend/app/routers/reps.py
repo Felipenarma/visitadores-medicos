@@ -1,11 +1,12 @@
 import traceback
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List
 from datetime import datetime
 from ..database import get_db
-from ..models import MedicalRep, Doctor, Visit, RepTarget, BusinessLine, UserSession, AgentConversationMessage
+from ..models import MedicalRep, Doctor, Visit, RepTarget, BusinessLine, UserSession, AgentConversationMessage, RepDevice
+import re
 from ..schemas import MedicalRepCreate, MedicalRepUpdate, MedicalRepOut
 
 router = APIRouter(prefix="/api/reps", tags=["reps"])
@@ -36,8 +37,11 @@ def get_reps(db: Session = Depends(get_db)):
     return [_rep_out(r, db) for r in reps]
 
 
+_DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+
+
 @router.post("/login")
-def rep_login(data: dict, db: Session = Depends(get_db)):
+def rep_login(data: dict, request: Request, db: Session = Depends(get_db)):
     """Ingreso del visitador con su clave. Bloquea 5 min tras 5 intentos fallidos."""
     from ..auth import verify_password, is_locked, register_fail, register_ok
     try:
@@ -58,8 +62,93 @@ def rep_login(data: dict, db: Session = Depends(get_db)):
         register_fail(key)
         raise HTTPException(status_code=401, detail="Clave incorrecta")
     register_ok(key)
-    return {"rep_id": rep.id, "name": rep.name, "email": rep.email,
-            "password_updated_at": rep.password_updated_at.isoformat() if rep.password_updated_at else None}
+
+    # Solo desde la app instalada y en un teléfono aprobado por el administrador
+    device_id = str(data.get("device_id") or "")
+    if data.get("app_mode") != "standalone" or not _DEVICE_RE.match(device_id):
+        raise HTTPException(status_code=403, detail={
+            "code": "app_required",
+            "message": "El ingreso solo está permitido desde la app Narma instalada en tu teléfono."})
+    dev = db.query(RepDevice).filter(RepDevice.rep_id == rep.id, RepDevice.device_id == device_id).first()
+    if not dev:
+        dev = RepDevice(rep_id=rep.id, device_id=device_id, status="pending",
+                        label=str(data.get("device_label") or "")[:120] or None,
+                        user_agent=(request.headers.get("user-agent") or "")[:400] or None)
+        db.add(dev)
+        db.commit()
+    if dev.status != "approved":
+        code = "device_revoked" if dev.status == "revoked" else "device_pending"
+        msg = ("Este teléfono fue bloqueado por el administrador." if code == "device_revoked" else
+               "Este teléfono está pendiente de aprobación. Avísale al administrador para que lo autorice y vuelve a ingresar.")
+        raise HTTPException(status_code=403, detail={"code": code, "message": msg})
+    dev.last_login_at = datetime.utcnow()
+    db.commit()
+
+    from ..auth import make_token
+    pw_at = rep.password_updated_at.isoformat() if rep.password_updated_at else None
+    return {"rep_id": rep.id, "name": rep.name, "email": rep.email, "password_updated_at": pw_at,
+            "token": make_token("rep", rep.id, pw_at, device=device_id)}
+
+
+@router.get("/login-options")
+def login_options(db: Session = Depends(get_db)):
+    """Lista pública mínima para la pantalla de ingreso: solo id y nombre de visitadores habilitados."""
+    reps = db.query(MedicalRep).filter(MedicalRep.is_active == True, MedicalRep.access_enabled == True)  # noqa: E712
+    return [{"id": r.id, "name": r.name} for r in reps.order_by(MedicalRep.name).all()]
+
+
+def _device_out(d: RepDevice, rep_name=None):
+    return {"id": d.id, "rep_id": d.rep_id, "rep_name": rep_name, "label": d.label, "user_agent": d.user_agent,
+            "status": d.status,
+            "created_at": d.created_at.isoformat() if d.created_at else None,
+            "approved_at": d.approved_at.isoformat() if d.approved_at else None,
+            "last_login_at": d.last_login_at.isoformat() if d.last_login_at else None}
+
+
+@router.get("/devices")
+def list_devices(rep_id: int = Query(default=None), status: str = Query(default=None), db: Session = Depends(get_db)):
+    """Teléfonos registrados por los visitadores (solo administrador)."""
+    q = db.query(RepDevice, MedicalRep.name).join(MedicalRep, MedicalRep.id == RepDevice.rep_id)
+    if rep_id:
+        q = q.filter(RepDevice.rep_id == rep_id)
+    if status:
+        q = q.filter(RepDevice.status == status)
+    rows = q.order_by(RepDevice.created_at.desc()).all()
+    return [_device_out(d, n) for d, n in rows]
+
+
+@router.put("/devices/{device_pk}")
+def set_device_status(device_pk: int, data: dict, db: Session = Depends(get_db)):
+    """Aprobar o bloquear un teléfono (solo administrador)."""
+    status = str(data.get("status") or "")
+    if status not in ("approved", "revoked"):
+        raise HTTPException(status_code=400, detail="Estado no válido")
+    d = db.query(RepDevice).filter(RepDevice.id == device_pk).first()
+    if not d:
+        raise HTTPException(status_code=404, detail="Dispositivo no encontrado")
+    d.status = status
+    if status == "approved":
+        d.approved_at = datetime.utcnow()
+    if label := str(data.get("label") or "").strip():
+        d.label = label[:120]
+    db.commit()
+    from ..security import invalidate_rep
+    invalidate_rep(d.rep_id)
+    return _device_out(d)
+
+
+@router.delete("/devices/{device_pk}")
+def delete_device(device_pk: int, db: Session = Depends(get_db)):
+    """Eliminar un teléfono de la lista (si vuelve a ingresar, quedará pendiente)."""
+    d = db.query(RepDevice).filter(RepDevice.id == device_pk).first()
+    if not d:
+        raise HTTPException(status_code=404, detail="Dispositivo no encontrado")
+    rep_id = d.rep_id
+    db.delete(d)
+    db.commit()
+    from ..security import invalidate_rep
+    invalidate_rep(rep_id)
+    return {"ok": True}
 
 
 @router.put("/{rep_id}/password")
@@ -74,6 +163,8 @@ def set_rep_password(rep_id: int, data: dict, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="La clave debe tener al menos 4 caracteres")
     rep.password_hash = hash_password(password)
     rep.password_updated_at = datetime.utcnow()
+    from ..security import invalidate_rep
+    invalidate_rep(rep_id)
     # Cerrar sesiones abiertas: tendrá que volver a entrar con la clave nueva
     now = datetime.utcnow()
     for s in db.query(UserSession).filter(UserSession.rep_id == rep_id, UserSession.logout_at.is_(None)).all():
@@ -101,6 +192,8 @@ def set_rep_access(rep_id: int, data: dict, db: Session = Depends(get_db)):
     if not rep:
         raise HTTPException(status_code=404, detail="Visitador no encontrado")
     rep.access_enabled = bool(data.get("enabled"))
+    from ..security import invalidate_rep
+    invalidate_rep(rep_id)
     if not rep.access_enabled:
         # Cerrar las sesiones de seguimiento abiertas
         now = datetime.utcnow()
@@ -191,6 +284,7 @@ def delete_rep(rep_id: int, db: Session = Depends(get_db)):
         db.query(RepTarget).filter(RepTarget.rep_id == rep_id).delete(synchronize_session=False)
         db.query(UserSession).filter(UserSession.rep_id == rep_id).delete(synchronize_session=False)
         db.query(AgentConversationMessage).filter(AgentConversationMessage.rep_id == rep_id).delete(synchronize_session=False)
+        db.query(RepDevice).filter(RepDevice.rep_id == rep_id).delete(synchronize_session=False)
         db.delete(rep)
         db.commit()
     except Exception as e:
