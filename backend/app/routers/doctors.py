@@ -1,7 +1,7 @@
 import re
 import io
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, extract
@@ -325,7 +325,7 @@ def get_doctor(doctor_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=DoctorOut)
-def create_doctor(data: DoctorCreate, db: Session = Depends(get_db)):
+def create_doctor(data: DoctorCreate, request: Request, db: Session = Depends(get_db)):
     if data.rep_id:
         rep = db.query(MedicalRep).filter(MedicalRep.id == data.rep_id).first()
         if not rep:
@@ -336,6 +336,10 @@ def create_doctor(data: DoctorCreate, db: Session = Depends(get_db)):
             raise HTTPException(status_code=404, detail="Línea de negocio no encontrada")
 
     doctor = Doctor(**data.model_dump())
+    # Si lo crea un visitador desde la app, queda registrado quién fue (la ubicación llega aparte por /sessions/heartbeat)
+    if getattr(request.state, "role", None) == "rep":
+        doctor.created_by_rep_id = request.state.rep_id
+        doctor.created_from = doctor.created_from or "app_visitador"
     from ..completeness import sync_completed_at
     sync_completed_at(doctor, edited=True)
     db.add(doctor)

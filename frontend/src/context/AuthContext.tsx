@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import type { User } from '../types';
 import { sessionsApi, repsApi, getAuthToken, setAuthToken } from '../api';
-import { getGeoPosition } from '../utils/geo';
+import { trackActivity, SESSION_KEY } from '../utils/tracking';
 
 interface AuthContextType {
   user: User | null;
@@ -13,7 +13,6 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-const SESSION_KEY = 'vm_session_id';
 const HEARTBEAT_INTERVAL = 5 * 60 * 1000; // 5 minutos
 const ACCESS_CHECK_INTERVAL = 2 * 60 * 1000; // revisar cada 2 min si el visitador sigue habilitado
 const BLOCKED_KEY = 'vm_access_blocked';
@@ -43,59 +42,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Heartbeat: cada 5 min actualizar sesión activa
+  // Seguimiento: registrar actividad y ubicación al abrir la app, al volver a ella y cada 5 min.
+  // (Antes, al abrir la app con una sesión guardada no se enviaba nada hasta pasados 5 min,
+  // así que un visitador que la usaba unos minutos no dejaba ningún punto.)
   useEffect(() => {
     if (!user?.rep_id) return;
-    const repId = user.rep_id;
 
-    // Si la app (p. ej. recién instalada) abre con usuario guardado pero sin
-    // sesión de seguimiento, iniciar una para que el visitador sea rastreado.
-    if (!localStorage.getItem(SESSION_KEY)) {
-      getGeoPosition().catch(() => null).then(geo => {
-        sessionsApi.start(repId, geo?.latitude, geo?.longitude)
-          .then(res => { if (res.session_id) localStorage.setItem(SESSION_KEY, String(res.session_id)); })
-          .catch(() => {});
-      });
-    }
-
-    const sendHeartbeat = async (sid: string) => {
-      const geo = await getGeoPosition().catch(() => null);
-      sessionsApi.heartbeat(parseInt(sid), geo?.latitude, geo?.longitude).catch(() => {});
-    };
+    trackActivity('open');
 
     heartbeatRef.current = setInterval(() => {
-      const sid = localStorage.getItem(SESSION_KEY);
-      if (sid) sendHeartbeat(sid);
+      if (!document.hidden) trackActivity('heartbeat');
     }, HEARTBEAT_INTERVAL);
 
-    // También enviar heartbeat (con ubicación) al volver a la pestaña
-    const handleVisibility = () => {
-      if (!document.hidden) {
-        const sid = localStorage.getItem(SESSION_KEY);
-        if (sid) sendHeartbeat(sid);
-      }
+    // Volver a la app (pestaña visible / app traída al frente). Se evita duplicar si llegan juntos.
+    let lastResume = Date.now();
+    const onResume = () => {
+      if (document.hidden || Date.now() - lastResume < 20000) return;
+      lastResume = Date.now();
+      trackActivity('resume');
     };
-    document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('pageshow', onResume);
+    window.addEventListener('focus', onResume);
 
     return () => {
       if (heartbeatRef.current) clearInterval(heartbeatRef.current);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('pageshow', onResume);
+      window.removeEventListener('focus', onResume);
     };
   }, [user?.rep_id]);
 
   const login = (userData: User) => {
-    setUser(userData);
+    // Al ingresar con clave se abre una sesión nueva (el efecto de seguimiento envía la ubicación)
+    localStorage.removeItem(SESSION_KEY);
     localStorage.setItem('vm_user', JSON.stringify(userData));
-    // Iniciar sesión de tracking solo para reps
-    if (userData.rep_id) {
-      getGeoPosition().catch(() => null).then(geo => {
-        sessionsApi.start(userData.rep_id!, geo?.latitude, geo?.longitude)
-          .then(res => {
-            if (res.session_id) localStorage.setItem(SESSION_KEY, String(res.session_id));
-          })
-          .catch(() => {});
-      });
-    }
+    setUser(userData);
   };
 
   const logout = () => {

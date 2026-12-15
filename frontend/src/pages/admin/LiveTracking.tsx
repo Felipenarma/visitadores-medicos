@@ -6,18 +6,38 @@ import type { MedicalRep } from '../../types';
 interface LiveRep {
   rep_id: number;
   rep_name: string;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   last_activity: string | null;
   minutes_since: number | null;
   online: boolean;
+  has_location?: boolean;
+  geo_permission?: string | null;
+}
+
+// Por qué un visitador que usa la app no entrega ubicación
+const GEO_REASON: Record<string, string> = {
+  denied: 'Ubicación bloqueada en el teléfono',
+  prompt: 'No ha aceptado el permiso de ubicación',
+  error: 'Permiso dado, pero el GPS no respondió (¿ubicación apagada?)',
+  unsupported: 'El navegador no permite ubicación',
+  unknown: 'Sin ubicación (el teléfono no informa el permiso)',
+};
+function geoReason(p?: string | null) {
+  return (p && GEO_REASON[p]) || 'Sin ubicación todavía (versión anterior de la app o recién abierta)';
 }
 
 interface HistoryPoint {
   lat: number;
   lng: number;
   recorded_at: string | null;
+  source?: string | null;
 }
+
+const SOURCE_TEXT: Record<string, string> = {
+  open: 'Abrió la app', resume: 'Volvió a la app', heartbeat: 'App en uso',
+  doctor_create: 'Creó un médico', doctor_update: 'Editó un médico',
+};
 
 const REFRESH_MS = 30 * 1000; // 30 segundos
 
@@ -152,6 +172,7 @@ export default function LiveTracking() {
     const bounds: [number, number][] = [];
 
     reps.forEach(r => {
+      if (r.lat == null || r.lng == null) return;
       const color = r.online ? '#10B981' : '#9CA3AF';
       const pulse = r.online ? `
         <span style="
@@ -227,13 +248,18 @@ export default function LiveTracking() {
         fillOpacity: 1,
       })
         .addTo(map)
-        .bindPopup(`<div style="font-size:12px">${isFirst ? 'Inicio' : isLast ? 'Última posición' : 'Punto'} · ${fmtTime(p.recorded_at)}</div>`);
+        .bindPopup(`<div style="font-size:12px">${isFirst ? 'Inicio' : isLast ? 'Última posición' : 'Punto'} · ${fmtTime(p.recorded_at)}${p.source && SOURCE_TEXT[p.source] ? ` · ${SOURCE_TEXT[p.source]}` : ''}</div>`);
     });
 
     try { map.fitBounds(latlngs, { padding: [40, 40], maxZoom: 15 }); } catch { /* ignore */ }
   }, [historyPoints]);
 
   const onlineCount = reps.filter(r => r.online).length;
+  // Visitadores con actividad en las últimas 24 h que no están entregando ubicación
+  const withoutLocation = reps.filter(r =>
+    r.minutes_since !== null && r.minutes_since <= 24 * 60 &&
+    (r.lat == null || r.lng == null || (!!r.geo_permission && r.geo_permission !== 'granted'))
+  );
 
   return (
     <div className="flex flex-col">
@@ -284,6 +310,26 @@ export default function LiveTracking() {
           </div>
         )}
       </div>
+
+      {withoutLocation.length > 0 && (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-semibold text-amber-900 mb-2">
+            Usando la app sin entregar ubicación ({withoutLocation.length})
+          </p>
+          <ul className="space-y-1.5">
+            {withoutLocation.map(r => {
+              const mins = r.minutes_since;
+              return (
+                <li key={r.rep_id} className="text-sm text-amber-900 flex flex-wrap gap-x-2">
+                  <strong>{r.rep_name}</strong>
+                  <span>· {geoReason(r.geo_permission)}</span>
+                  {mins !== null && <span className="text-amber-700">· última actividad {mins < 1 ? 'hace instantes' : mins < 120 ? `hace ${mins} min` : `hace ${Math.round(mins / 60)} h`}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-8 border-t border-gray-200 pt-6">
         <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2 mb-1">

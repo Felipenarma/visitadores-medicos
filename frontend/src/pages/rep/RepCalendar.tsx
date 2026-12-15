@@ -6,6 +6,7 @@ import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
 import { visitsApi, doctorsApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
+import { trackActivity } from '../../utils/tracking';
 import type { Visit, Doctor } from '../../types';
 import Modal from '../../components/Modal';
 import { format } from 'date-fns';
@@ -100,6 +101,7 @@ export default function RepCalendar() {
     setSavingDoctor(true);
     try {
       const updated = await doctorsApi.update(visitDoctor.id, doctorForm);
+      trackActivity('doctor_update', visitDoctor.id);
       setVisitDoctor(updated);
       setEditDoctorOpen(false);
       load();

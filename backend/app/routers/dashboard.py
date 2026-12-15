@@ -1437,8 +1437,6 @@ def get_live_locations(
         rep = reps.get(rep_id)
         if not rep:
             continue
-        if session.latitude is None or session.longitude is None:
-            continue
         minutes_since = max(0, int((now - session.last_activity).total_seconds() / 60)) if session.last_activity else None
         result.append({
             "rep_id": rep_id,
@@ -1448,6 +1446,9 @@ def get_live_locations(
             "last_activity": session.last_activity.isoformat() if session.last_activity else None,
             "minutes_since": minutes_since,
             "online": minutes_since is not None and minutes_since <= stale_minutes,
+            # Sin coordenadas = el teléfono está usando la app pero no entrega ubicación
+            "has_location": session.latitude is not None and session.longitude is not None,
+            "geo_permission": session.geo_permission,
         })
     result.sort(key=lambda x: x["minutes_since"] if x["minutes_since"] is not None else 999999)
     return {"reps": result, "total": len(result)}
@@ -1466,8 +1467,11 @@ def get_location_history(
     except ValueError:
         return {"error": "Formato de fecha inválido, use YYYY-MM-DD"}
 
-    start = datetime.combine(day, datetime.min.time())
-    end = start + timedelta(days=1)
+    # El día se interpreta en hora de Chile y se convierte a UTC (así se guardan los puntos)
+    import pytz
+    chile = pytz.timezone("America/Santiago")
+    start = chile.localize(datetime.combine(day, datetime.min.time())).astimezone(pytz.utc).replace(tzinfo=None)
+    end = chile.localize(datetime.combine(day + timedelta(days=1), datetime.min.time())).astimezone(pytz.utc).replace(tzinfo=None)
 
     pings = (
         db.query(LocationPing)
@@ -1487,6 +1491,7 @@ def get_location_history(
             "lat": p.latitude,
             "lng": p.longitude,
             "recorded_at": p.recorded_at.isoformat() if p.recorded_at else None,
+            "source": p.source,
         }
         for p in pings
     ]
@@ -1506,7 +1511,7 @@ def get_locations(
     days: int = Query(default=30),
     db: Session = Depends(get_db)
 ):
-    """Devuelve eventos con ubicación (visitas + mensajes de agente) para el mapa admin."""
+    """Devuelve eventos con ubicación (visitas, mensajes de agente y puntos de seguimiento de la app) para el mapa admin."""
     since = datetime.utcnow() - timedelta(days=days)
     events = []
 
@@ -1556,6 +1561,35 @@ def get_locations(
             "lng": m.longitude,
             "timestamp": m.created_at.isoformat() if m.created_at else None,
             "label": f"Agente IA: {(m.content[:60] + '...') if len(m.content) > 60 else m.content}"
+        })
+
+    # Puntos de seguimiento de la app (abrir, volver, cada 5 min, crear/editar médico)
+    SOURCE_LABEL = {
+        "open": "Abrió la app", "resume": "Volvió a la app", "heartbeat": "App en uso",
+        "doctor_create": "Creó un médico", "doctor_update": "Editó un médico",
+    }
+    pq = db.query(LocationPing).filter(LocationPing.recorded_at >= since)
+    if rep_id:
+        pq = pq.filter(LocationPing.rep_id == rep_id)
+    pings = pq.order_by(LocationPing.recorded_at.desc()).limit(2000 if rep_id else 1500).all()
+    rep_names = {r.id: r.name for r in db.query(MedicalRep).all()}
+    doc_ids = {p.doctor_id for p in pings if p.doctor_id}
+    doc_names = {d.id: d.name for d in db.query(Doctor).filter(Doctor.id.in_(doc_ids)).all()} if doc_ids else {}
+    for p in pings:
+        label = SOURCE_LABEL.get(p.source or "heartbeat", "App en uso")
+        if p.doctor_id and p.doctor_id in doc_names:
+            label += f": {doc_names[p.doctor_id]}"
+        events.append({
+            "type": "ping",
+            "id": p.id,
+            "rep_id": p.rep_id,
+            "rep_name": rep_names.get(p.rep_id, "Desconocido"),
+            "doctor_name": doc_names.get(p.doctor_id) if p.doctor_id else None,
+            "status": p.source or "heartbeat",
+            "lat": p.latitude,
+            "lng": p.longitude,
+            "timestamp": p.recorded_at.isoformat() if p.recorded_at else None,
+            "label": label,
         })
 
     return {"events": events, "total": len(events)}

@@ -12,6 +12,17 @@ type SessionRepSummary = {
   avg_sessions_per_day: number;
   avg_duration_minutes: number;
   last_seen: string | null;
+  geo_permission?: string | null;
+  location_points?: number;
+};
+
+const GEO_LABEL: Record<string, { text: string; cls: string }> = {
+  granted: { text: 'Ubicación activa', cls: 'text-green-600' },
+  denied: { text: 'Ubicación bloqueada', cls: 'text-red-600' },
+  prompt: { text: 'Permiso de ubicación sin aceptar', cls: 'text-amber-600' },
+  error: { text: 'GPS sin respuesta', cls: 'text-amber-600' },
+  unsupported: { text: 'Navegador sin ubicación', cls: 'text-red-600' },
+  unknown: { text: 'Permiso no informado', cls: 'text-gray-500' },
 };
 
 type SessionDayDetail = {
@@ -94,7 +105,8 @@ export default function Tracking() {
 
   const lastSeenLabel = (iso: string | null) => {
     if (!iso) return 'Nunca';
-    const d = new Date(iso);
+    // El servidor guarda la hora en UTC sin zona: se marca como UTC para mostrarla en hora local
+    const d = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + 'Z');
     const diffH = Math.floor((Date.now() - d.getTime()) / 3600000);
     if (diffH < 1) return 'Hace menos de 1h';
     if (diffH < 24) return `Hace ${diffH}h`;
@@ -275,6 +287,14 @@ export default function Tracking() {
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-gray-900">{rep.rep_name}</p>
                       <p className="text-xs text-gray-400">Último acceso: {lastSeenLabel(rep.last_seen)}</p>
+                      <p className="text-xs mt-0.5">
+                        <span className={(rep.geo_permission && GEO_LABEL[rep.geo_permission]?.cls) || 'text-gray-400'}>
+                          {(rep.geo_permission && GEO_LABEL[rep.geo_permission]?.text) || 'Permiso sin datos'}
+                        </span>
+                        <span className={rep.sessions > 0 && !rep.location_points ? 'text-red-600 font-medium' : 'text-gray-400'}>
+                          {' · '}{rep.location_points ?? 0} puntos de ubicación
+                        </span>
+                      </p>
                     </div>
                     <div className="flex items-center gap-6 flex-shrink-0">
                       <div className="text-center">
@@ -320,9 +340,9 @@ export default function Tracking() {
                               <div className="flex-1 space-y-1">
                                 {data.sessions.map(s => (
                                   <div key={s.id} className="flex items-center gap-3 text-xs">
-                                    <span className="text-gray-600">{format(new Date(s.login_at), 'HH:mm')}</span>
+                                    <span className="text-gray-600">{format(new Date(s.login_at + (s.login_at.endsWith("Z") ? "" : "Z")), 'HH:mm')}</span>
                                     <span className="text-gray-300">→</span>
-                                    <span className="text-gray-600">{s.logout_at ? format(new Date(s.logout_at), 'HH:mm') : 'activo'}</span>
+                                    <span className="text-gray-600">{s.logout_at ? format(new Date(s.logout_at + (s.logout_at.endsWith("Z") ? "" : "Z")), 'HH:mm') : 'activo'}</span>
                                     <span className="text-blue-500 font-medium">{fmtMins(s.duration_minutes)}</span>
                                   </div>
                                 ))}

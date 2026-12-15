@@ -5,6 +5,7 @@ import { doctorMissingFields, FIELD_LABELS, missingLabel } from '../../utils/doc
 import BusinessLineQuickAssign from '../../components/BusinessLineQuickAssign';
 import { doctorsApi, businessLinesApi, visitsApi, dashboardApi } from '../../api';
 import { useAuth } from '../../context/AuthContext';
+import { trackActivity } from '../../utils/tracking';
 import { format } from 'date-fns';
 
 const MONTH_NAMES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -110,6 +111,7 @@ export default function RepDoctors() {
         business_line_id: doctorData.business_line_id ? parseInt(doctorData.business_line_id) : undefined,
         rep_id: user?.rep_id,
       });
+      trackActivity('doctor_create', newDoctor.id);
       // Create completed visit if date provided
       if (visit_date && user?.rep_id) {
         await visitsApi.create({
@@ -176,6 +178,7 @@ export default function RepDoctors() {
         ...editForm,
         business_line_id: editForm.business_line_id ? parseInt(editForm.business_line_id) : undefined,
       });
+      trackActivity('doctor_update', editDoctor.id);
       const stillMissing = doctorMissingFields(editForm);
       if (wasIncomplete && stillMissing.length === 0 && user?.rep_id) {
         dashboardApi.getRepDataCompleteness(user.rep_id, 7)

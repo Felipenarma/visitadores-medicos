@@ -5,7 +5,7 @@ import type { MedicalRep } from '../../types';
 
 
 interface LocationEvent {
-  type: 'visit' | 'agent';
+  type: 'visit' | 'agent' | 'ping';
   id: number;
   rep_id: number;
   rep_name: string;
@@ -33,7 +33,7 @@ export default function LocationMap() {
   const [reps, setReps] = useState<MedicalRep[]>([]);
   const [filterRep, setFilterRep] = useState<number | ''>('');
   const [filterDays, setFilterDays] = useState(30);
-  const [filterType, setFilterType] = useState<'all' | 'visit' | 'agent'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'visit' | 'agent' | 'ping'>('all');
   const [total, setTotal] = useState(0);
   const leafletLoaded = useRef(false);
 
@@ -112,6 +112,22 @@ export default function LocationMap() {
     const bounds: [number, number][] = [];
 
     visible.forEach(e => {
+      const ts = e.timestamp ? new Date(/[zZ]|[+-]\d\d:\d\d$/.test(e.timestamp) ? e.timestamp : e.timestamp + 'Z').toLocaleString('es-CL') : '';
+      // Puntos de seguimiento de la app: círculos chicos (naranjo) y, si crearon/editaron un médico, verde azulado
+      if (e.type === 'ping') {
+        const isDoctor = e.status === 'doctor_create' || e.status === 'doctor_update';
+        L.circleMarker([e.lat, e.lng], {
+          radius: isDoctor ? 8 : 5,
+          color: 'white', weight: 1.5,
+          fillColor: isDoctor ? '#0D9488' : '#F97316', fillOpacity: 0.9,
+        }).addTo(map).bindPopup(`
+          <div style="font-size:13px;min-width:180px">
+            <strong>${e.rep_name}</strong><br/>${e.label}<br/>
+            ${ts ? `<span style="color:#9CA3AF;font-size:11px">${ts}</span>` : ''}
+          </div>`);
+        bounds.push([e.lat, e.lng]);
+        return;
+      }
       const color = e.type === 'agent' ? '#8B5CF6' : (VISIT_COLORS[e.status || ''] || '#3B82F6');
       const icon = L.divIcon({
         className: '',
@@ -126,7 +142,6 @@ export default function LocationMap() {
         iconAnchor: [14, 14],
       });
 
-      const ts = e.timestamp ? new Date(e.timestamp).toLocaleString('es-CL') : '';
       const popup = `
         <div style="font-size:13px;min-width:180px">
           <strong>${e.rep_name}</strong><br/>
@@ -178,6 +193,7 @@ export default function LocationMap() {
             <option value="all">Todo</option>
             <option value="visit">Visitas</option>
             <option value="agent">Agente IA</option>
+            <option value="ping">Uso de la app</option>
           </select>
 
           <select
@@ -207,6 +223,8 @@ export default function LocationMap() {
         <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-blue-500 inline-block"/> Visita programada</span>
         <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-red-500 inline-block"/> Visita perdida</span>
         <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-purple-500 inline-block"/> Mensaje Agente IA</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block"/> Uso de la app (abrir / cada 5 min)</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-teal-600 inline-block"/> Creó o editó un médico</span>
       </div>
 
       {/* Mapa */}
@@ -218,8 +236,8 @@ export default function LocationMap() {
               <MapPin size={40} className="text-gray-300 mx-auto mb-2" />
               <p className="text-gray-500 font-medium">Sin ubicaciones registradas</p>
               <p className="text-gray-400 text-sm mt-1">
-                Las ubicaciones se registran automáticamente cuando los visitadores<br/>
-                crean visitas o usan el Agente IA desde su celular.
+                Las ubicaciones se registran automáticamente cuando los visitadores abren la app,<br/>
+                crean visitas o médicos, o usan el Agente IA desde su celular.
               </p>
             </div>
           </div>

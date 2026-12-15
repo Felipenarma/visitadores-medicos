@@ -332,6 +332,14 @@ Se ejecuta en background automáticamente tras cada `upload-consolidado`.
 
 ---
 
+## Seguimiento de ubicación y sesiones (`sessions.py`, `utils/tracking.ts`)
+
+- El teléfono envía actividad + ubicación (si la entrega) + estado del permiso con `POST /api/sessions/heartbeat` al **abrir la app** (`open`), al **volver a ella** (`resume`), **cada 5 min** con la app en pantalla (`heartbeat`) y al **crear/editar un médico** (`doctor_create` / `doctor_update`, con `doctor_id`). Todo pasa por `trackActivity()` en `frontend/src/utils/tracking.ts`.
+- El servidor abre una **sesión nueva** si la guardada no existe, es de otro visitador, está cerrada o es de otro día (hora Chile), y devuelve el `session_id` nuevo: cada día con uso queda como activación aunque el visitador nunca cierre sesión.
+- `user_sessions.geo_permission` (granted/prompt/denied/error/unsupported/unknown); `location_pings.source` y `doctor_id`; `doctors.created_by_rep_id`, `created_latitude`, `created_longitude` (sin ForeignKey en el modelo: una segunda FK a `medical_reps` rompe la relación `MedicalRep.doctors`).
+- Admin: "Seguimiento" muestra el permiso y la cantidad de puntos por visitador (sesiones contadas por última actividad); "Seguimiento en Vivo" lista a quienes usan la app sin entregar ubicación y el motivo; el recorrido del día usa el día en hora Chile; el "Mapa de actividad" incluye los puntos de uso de la app (naranjo) y creación/edición de médicos (verde azulado).
+- Las fechas de la API van en UTC sin zona: en el frontend se les agrega `Z` antes de mostrarlas.
+
 ## Autenticación
 
 - Portales separados: `/admin-login` y `/visitador`

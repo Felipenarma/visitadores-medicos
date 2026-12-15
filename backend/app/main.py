@@ -59,6 +59,14 @@ def run_migrations():
         "ALTER TABLE sales ALTER COLUMN rut_paciente TYPE VARCHAR(50)",
         "ALTER TABLE sales ALTER COLUMN rut_doctor TYPE VARCHAR(50)",
         "ALTER TABLE doctors ALTER COLUMN rut TYPE VARCHAR(50)",
+        # Seguimiento de ubicación: permiso del teléfono, origen de cada punto y quién/dónde creó cada médico
+        "ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS geo_permission VARCHAR(20)",
+        "ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS geo_checked_at TIMESTAMP",
+        "ALTER TABLE location_pings ADD COLUMN IF NOT EXISTS source VARCHAR(30)",
+        "ALTER TABLE location_pings ADD COLUMN IF NOT EXISTS doctor_id INTEGER REFERENCES doctors(id) ON DELETE SET NULL",
+        "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS created_by_rep_id INTEGER",
+        "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS created_latitude FLOAT",
+        "ALTER TABLE doctors ADD COLUMN IF NOT EXISTS created_longitude FLOAT",
     ]
     for stmt in migrations:
         try:

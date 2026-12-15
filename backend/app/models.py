@@ -79,6 +79,11 @@ class Doctor(Base):
     created_at = Column(DateTime, server_default=func.now())
     is_active = Column(Boolean, default=True)
     created_from = Column(String(50), nullable=True)  # ej. "auto_import" = creado automáticamente desde carga de ventas
+    # Quién creó la ficha desde la app (visitador) y dónde estaba al crearla
+    # Sin ForeignKey a propósito: una segunda FK a medical_reps vuelve ambigua la relación MedicalRep.doctors
+    created_by_rep_id = Column(Integer, nullable=True, index=True)
+    created_latitude = Column(Float, nullable=True)
+    created_longitude = Column(Float, nullable=True)
     # Momento en que el médico quedó con teléfono+correo+centro+especialidad tras una edición.
     # 2000-01-01 = ya estaba completo antes de que existiera este seguimiento.
     info_completed_at = Column(DateTime, nullable=True)
@@ -207,6 +212,9 @@ class UserSession(Base):
     duration_minutes = Column(Integer, default=0)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
+    # Estado del permiso de ubicación del teléfono: granted / prompt / denied / unsupported / unknown / error
+    geo_permission = Column(String(20), nullable=True)
+    geo_checked_at = Column(DateTime, nullable=True)
 
     rep = relationship("MedicalRep")
 
@@ -220,6 +228,9 @@ class LocationPing(Base):
     latitude = Column(Float, nullable=False)
     longitude = Column(Float, nullable=False)
     recorded_at = Column(DateTime, server_default=func.now(), nullable=False, index=True)
+    # Qué generó el punto: open (abrir la app), resume (volver a la app), heartbeat, doctor_create, doctor_update
+    source = Column(String(30), nullable=True)
+    doctor_id = Column(Integer, ForeignKey("doctors.id", ondelete="SET NULL"), nullable=True)
 
     rep = relationship("MedicalRep")
 

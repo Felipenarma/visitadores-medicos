@@ -181,7 +181,7 @@ export const dashboardApi = {
       params: { ...(month && { month }), ...(year && { year }) }
     }).then(r => r.data),
   getLiveLocations: (staleMinutes = 15) => api.get<{
-    reps: { rep_id: number; rep_name: string; lat: number; lng: number; last_activity: string | null; minutes_since: number | null; online: boolean }[];
+    reps: { rep_id: number; rep_name: string; lat: number | null; lng: number | null; last_activity: string | null; minutes_since: number | null; online: boolean; has_location?: boolean; geo_permission?: string | null }[];
     total: number;
   }>('/dashboard/live-locations', { params: { stale_minutes: staleMinutes } }).then(r => r.data),
   getLocationHistory: (repId: number, date: string) => api.get<{
@@ -189,7 +189,7 @@ export const dashboardApi = {
     rep_name: string | null;
     date: string;
     total_points: number;
-    points: { lat: number; lng: number; recorded_at: string | null }[];
+    points: { lat: number; lng: number; recorded_at: string | null; source?: string | null }[];
   }>('/dashboard/location-history', { params: { rep_id: repId, date } }).then(r => r.data),
   getDailyTracking: (date?: string) => api.get<{
     date: string;
@@ -375,8 +375,10 @@ export const salesExtraApi = {
 export const sessionsApi = {
   start: (rep_id: number, latitude?: number, longitude?: number) =>
     api.post('/sessions/start', { rep_id, latitude, longitude }).then(r => r.data),
-  heartbeat: (session_id: number, latitude?: number, longitude?: number) =>
-    api.post('/sessions/heartbeat', { session_id, latitude, longitude }).then(r => r.data),
+  heartbeat: (data: {
+    session_id?: number; rep_id?: number; latitude?: number; longitude?: number;
+    geo_permission?: string; source?: string; doctor_id?: number;
+  }) => api.post<{ ok: boolean; session_id?: number; new_session?: boolean }>('/sessions/heartbeat', data).then(r => r.data),
   end: (session_id: number) => api.post('/sessions/end', { session_id }).then(r => r.data),
   getRepStats: (rep_id: number, days = 7) => api.get(`/sessions/rep/${rep_id}/stats`, { params: { days } }).then(r => r.data),
   getSummary: (days = 7) => api.get('/sessions/summary', { params: { days } }).then(r => r.data),
