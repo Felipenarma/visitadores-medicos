@@ -1357,6 +1357,13 @@ export default function RepDetail() {
         </div>
       )}
 
+      {/* Calendario de visitas del visitador */}
+      <RepVisitsCalendar
+        key={`${rep.id}-${selYear}-${selMonth}`}
+        repId={rep.id}
+        initialDate={is_current_month ? undefined : new Date(selYear, selMonth - 1, 1)}
+      />
+
       {/* 1. Análisis de efectividad */}
       {effectiveness && (
         <EffectivenessCard e={effectiveness} monthLabel={monthLabel} />
@@ -1380,13 +1387,6 @@ export default function RepDetail() {
         title={is_current_month ? 'Este mes' : monthLabel}
         period={month}
         dateRange={fmtDateRange(month.start, month.end)}
-      />
-
-      {/* Calendario de visitas del visitador */}
-      <RepVisitsCalendar
-        key={`${rep.id}-${selYear}-${selMonth}`}
-        repId={rep.id}
-        initialDate={is_current_month ? undefined : new Date(selYear, selMonth - 1, 1)}
       />
 
       {/* 3. Listado de médicos registrados */}
