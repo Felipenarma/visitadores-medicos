@@ -65,13 +65,29 @@ function UnassignedCard({ item, reps, onAssigned }: { item: RepCommissionItem; r
   const [assigning, setAssigning] = useState<number | null>(null);
   const [selectedRep, setSelectedRep] = useState<Record<number, string>>({});
   const [docSearch, setDocSearch] = useState('');
+  type DocSort = 'amount_desc' | 'amount_asc' | 'units_desc' | 'units_asc' | 'name';
+  const [docSort, setDocSort] = useState<DocSort>('amount_desc');
 
-  const filteredDoctors = docSearch.trim()
+  const searchedDoctors = docSearch.trim()
     ? item.doctors_detail.filter(doc => {
         const q = docSearch.trim().toLowerCase();
         return doc.doctor_name.toLowerCase().includes(q) || (doc.rut || '').toLowerCase().includes(q);
       })
     : item.doctors_detail;
+  const filteredDoctors = [...searchedDoctors].sort((a, b) => {
+    switch (docSort) {
+      case 'amount_asc': return (a.amount || 0) - (b.amount || 0);
+      case 'units_desc': return (b.units || 0) - (a.units || 0) || (b.amount || 0) - (a.amount || 0);
+      case 'units_asc': return (a.units || 0) - (b.units || 0);
+      case 'name': return a.doctor_name.localeCompare(b.doctor_name, 'es');
+      default: return (b.amount || 0) - (a.amount || 0);
+    }
+  });
+  const filteredTotal = filteredDoctors.reduce((sum, d) => sum + (d.amount || 0), 0);
+  const toggleSort = (col: 'amount' | 'units') =>
+    setDocSort(prev => (prev === `${col}_desc` ? `${col}_asc` : `${col}_desc`) as DocSort);
+  const sortArrow = (col: 'amount' | 'units') =>
+    docSort === `${col}_desc` ? ' ↓' : docSort === `${col}_asc` ? ' ↑' : '';
 
   const handleAssign = async (doctorId: number) => {
     const repId = parseInt(selectedRep[doctorId] || '');
@@ -124,8 +140,23 @@ function UnassignedCard({ item, reps, onAssigned }: { item: RepCommissionItem; r
 
           {showDoctors && (
             <div className="border-t border-amber-100">
+              <div className="px-4 py-2.5 bg-amber-50/50 border-b border-amber-100 flex flex-wrap items-start gap-3">
+                <label className="flex items-center gap-1.5 text-xs text-amber-700">
+                  Ordenar por
+                  <select
+                    value={docSort}
+                    onChange={e => setDocSort(e.target.value as DocSort)}
+                    className="text-xs border border-amber-200 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-300"
+                  >
+                    <option value="amount_desc">Mayor venta neta</option>
+                    <option value="amount_asc">Menor venta neta</option>
+                    <option value="units_desc">Más unidades</option>
+                    <option value="units_asc">Menos unidades</option>
+                    <option value="name">Nombre (A-Z)</option>
+                  </select>
+                </label>
               {item.doctors_detail.length > 5 && (
-                <div className="px-4 py-2.5 bg-amber-50/50 border-b border-amber-100">
+                <div className="flex-1 min-w-[200px]">
                   <div className="relative max-w-xs">
                     <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-amber-400" />
                     <input
@@ -146,18 +177,27 @@ function UnassignedCard({ item, reps, onAssigned }: { item: RepCommissionItem; r
                   </div>
                   {docSearch && (
                     <p className="text-[11px] text-amber-600 mt-1.5">
-                      {filteredDoctors.length} de {item.doctors_detail.length} médico(s)
+                      {filteredDoctors.length} de {item.doctors_detail.length} médico(s) · {formatCLP(filteredTotal)} venta neta
                     </p>
                   )}
                 </div>
               )}
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="bg-amber-50 border-b border-amber-100">
                       <th className="text-left px-4 py-2 text-gray-500 font-medium min-w-[240px]">Médico</th>
-                      <th className="text-right px-4 py-2 text-gray-500 font-medium">Venta neta</th>
-                      <th className="text-center px-4 py-2 text-gray-500 font-medium">Uds.</th>
+                      <th className="text-right px-4 py-2 text-gray-500 font-medium">
+                        <button onClick={() => toggleSort('amount')} className="hover:text-amber-700" title="Ordenar por venta neta">
+                          Venta neta{sortArrow('amount')}
+                        </button>
+                      </th>
+                      <th className="text-center px-4 py-2 text-gray-500 font-medium">
+                        <button onClick={() => toggleSort('units')} className="hover:text-amber-700" title="Ordenar por unidades">
+                          Uds.{sortArrow('units')}
+                        </button>
+                      </th>
                       <th className="text-left px-4 py-2 text-gray-500 font-medium min-w-[200px]">Asignar visitador</th>
                     </tr>
                   </thead>
