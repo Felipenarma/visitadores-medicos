@@ -15,6 +15,7 @@ import {
 import * as XLSX from 'xlsx';
 import { FIELD_LABELS, hasInfo, doctorMissingFields } from '../../utils/doctorInfo';
 import AvgTicket from '../../components/AvgTicket';
+import RepVisitsCalendar from '../../components/RepVisitsCalendar';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -1379,6 +1380,13 @@ export default function RepDetail() {
         title={is_current_month ? 'Este mes' : monthLabel}
         period={month}
         dateRange={fmtDateRange(month.start, month.end)}
+      />
+
+      {/* Calendario de visitas del visitador */}
+      <RepVisitsCalendar
+        key={`${rep.id}-${selYear}-${selMonth}`}
+        repId={rep.id}
+        initialDate={is_current_month ? undefined : new Date(selYear, selMonth - 1, 1)}
       />
 
       {/* 3. Listado de médicos registrados */}
